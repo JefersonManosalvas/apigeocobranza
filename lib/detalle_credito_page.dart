@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'services/socios.dart';
 
@@ -41,7 +42,7 @@ class DetalleCreditoPage extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildClientCard(),
+                        _buildClientCard(context),
                         const SizedBox(height: 12),
                         _buildCreditCard(),
                         const SizedBox(height: 12),
@@ -103,26 +104,34 @@ class DetalleCreditoPage extends StatelessWidget {
     );
   }
 
-  Widget _buildClientCard() {
+  Widget _buildClientCard(BuildContext context) {
     return _DetailCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: SizedBox(
-                  width: 68,
-                  height: 68,
-                  child: fotoUrl == null
-                      ? _buildPhotoFallback()
-                      : Image.network(
-                          fotoUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              _buildPhotoFallback(),
-                        ),
+              Tooltip(
+                message: fotoUrl == null ? 'Foto de perfil' : 'Ampliar foto',
+                child: GestureDetector(
+                  onTap: fotoUrl == null
+                      ? null
+                      : () => _showProfilePhoto(context, fotoUrl!),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: 68,
+                      height: 68,
+                      child: fotoUrl == null
+                          ? _buildPhotoFallback()
+                          : Image.network(
+                              fotoUrl!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  _buildPhotoFallback(),
+                            ),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -154,6 +163,49 @@ class DetalleCreditoPage extends StatelessWidget {
                         fontSize: 12,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => _openCustomerContact(
+                            context,
+                            socio.telefono,
+                            useWhatsApp: true,
+                          ),
+                          icon: const Icon(Icons.chat, size: 16),
+                          label: const Text('WhatsApp'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF168A5B),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            textStyle: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => _openCustomerContact(
+                            context,
+                            socio.telefono,
+                            useWhatsApp: false,
+                          ),
+                          icon: const Icon(Icons.call, size: 16),
+                          label: const Text('Llamar'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: _blue,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            textStyle: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -170,6 +222,105 @@ class DetalleCreditoPage extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  void _showProfilePhoto(BuildContext context, String imageUrl) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.all(16),
+        child: SizedBox(
+          width: double.infinity,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.8,
+          child: Stack(
+            children: [
+              InteractiveViewer(
+                minScale: 1,
+                maxScale: 4,
+                child: SizedBox.expand(
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) => const Center(
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white,
+                        size: 48,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Material(
+                  color: Colors.black54,
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    tooltip: 'Cerrar foto',
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCustomerContact(
+    BuildContext context,
+    String phone, {
+    required bool useWhatsApp,
+  }) async {
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) {
+      _showContactMessage(context, 'El número de teléfono no es válido.');
+      return;
+    }
+
+    final whatsappNumber = digits.startsWith('593')
+        ? digits
+        : digits.startsWith('0')
+        ? '593${digits.substring(1)}'
+        : digits.length == 9
+        ? '593$digits'
+        : digits;
+    final uri = useWhatsApp
+        ? Uri.https('wa.me', '/$whatsappNumber')
+        : Uri(scheme: 'tel', path: digits);
+
+    try {
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && context.mounted) {
+        _showContactMessage(
+          context,
+          useWhatsApp
+              ? 'No se pudo abrir WhatsApp.'
+              : 'No se pudo abrir la aplicación de llamadas.',
+        );
+      }
+    } on PlatformException catch (error) {
+      if (context.mounted) {
+        _showContactMessage(
+          context,
+          'No se pudo abrir la aplicación: ${error.message ?? error.code}',
+        );
+      }
+    }
+  }
+
+  void _showContactMessage(BuildContext context, String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _buildCreditCard() {
