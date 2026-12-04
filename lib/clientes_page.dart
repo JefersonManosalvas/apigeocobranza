@@ -16,9 +16,11 @@ class ClientesPage extends StatefulWidget {
 class _ClientesPageState extends State<ClientesPage> {
   static const _navy = Color(0xFF102E5A);
   static const _background = Color(0xFFF3F7FC);
+  static const _allDays = -1;
 
   final _sociosService = SociosService();
   late Future<List<Socio>> _sociosFuture;
+  int _selectedDaysMora = _allDays;
 
   @override
   void initState() {
@@ -33,6 +35,7 @@ class _ClientesPageState extends State<ClientesPage> {
   }
 
   void _cargarSocios() {
+    _selectedDaysMora = _allDays;
     _sociosFuture = _sociosService.obtenerSocios(widget.loginResult.token);
   }
 
@@ -68,19 +71,73 @@ class _ClientesPageState extends State<ClientesPage> {
                           ),
                         );
                       }
+                      final daysMora =
+                          socios
+                              .map((socio) => socio.credito.diasMora)
+                              .whereType<int>()
+                              .toSet()
+                              .toList()
+                            ..sort();
+                      final filteredSocios = _selectedDaysMora == _allDays
+                          ? socios
+                          : socios
+                                .where(
+                                  (socio) =>
+                                      socio.credito.diasMora ==
+                                      _selectedDaysMora,
+                                )
+                                .toList(growable: false);
 
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                            child: Text(
-                              '${socios.length} clientes asignados',
-                              style: const TextStyle(
-                                color: Color(0xFF61748D),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${filteredSocios.length} clientes asignados',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xFF61748D),
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  'Días de Mora',
+                                  style: TextStyle(
+                                    color: Color(0xFF61748D),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                DropdownButton<int>(
+                                  value: _selectedDaysMora,
+                                  isDense: true,
+                                  underline: const SizedBox.shrink(),
+                                  iconSize: 18,
+                                  items: [
+                                    const DropdownMenuItem<int>(
+                                      value: _allDays,
+                                      child: Text('Todos'),
+                                    ),
+                                    for (final days in daysMora)
+                                      DropdownMenuItem<int>(
+                                        value: days,
+                                        child: Text('$days'),
+                                      ),
+                                  ],
+                                  onChanged: (days) {
+                                    if (days == null) return;
+                                    setState(() => _selectedDaysMora = days);
+                                  },
+                                ),
+                              ],
                             ),
                           ),
                           Expanded(
@@ -88,7 +145,7 @@ class _ClientesPageState extends State<ClientesPage> {
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                               ),
-                              itemCount: socios.length,
+                              itemCount: filteredSocios.length,
                               separatorBuilder: (context, index) =>
                                   const Divider(
                                     height: 1,
@@ -96,7 +153,7 @@ class _ClientesPageState extends State<ClientesPage> {
                                     color: Color(0xFFE5ECF4),
                                   ),
                               itemBuilder: (context, index) {
-                                final socio = socios[index];
+                                final socio = filteredSocios[index];
                                 final fotoUrls = socio.fotografias
                                     .map(_sociosService.obtenerUrlFotografia)
                                     .whereType<String>()
